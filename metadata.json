@@ -1,0 +1,6 @@
+{
+  "name": "UthFit",
+  "description": "VirtualFit: Spatial Try-On — visionOS-style spatial virtual try-on hero.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

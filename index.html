@@ -1,0 +1,1260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>VirtualFit: Spatial Try-On</title>
+  <meta name="description" content="UthFit — VirtualFit: Spatial Try-On visionOS-style virtual try-on experience." />
+  <meta property="og:title" content="VirtualFit: Spatial Try-On" />
+  <meta property="og:description" content="UthFit — VirtualFit: Spatial Try-On visionOS-style virtual try-on experience." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ease: cubic-bezier(.2,.8,.2,1);
+      --sans: "Inter", system-ui, -apple-system, sans-serif;
+      --MH: min(78vh, 62vw);
+      --CW: 210px;
+      --room: url("https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261104_080623_c94c85a3-23d5-4a0c-afff-41be1b5b8191.png&w=2400&q=85");
+      --model: url("https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261104_080717_e02cb856-b812-4c9b-9b86-8a741c7f65eb.png&w=2688&q=85");
+      --garm: url("https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261104_080719_f5a4cca2-cf42-4957-ab3b-ddec34d2b71a.png&w=2048&q=85");
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      background: #e9e4dc;
+      color: #fff;
+      font-family: var(--sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      padding: 0;
+      outline: none;
+    }
+
+    @media (pointer: fine) {
+      html, body, button {
+        cursor: none;
+      }
+    }
+
+    .glass {
+      background: linear-gradient(155deg, rgba(250,248,245,.30), rgba(150,144,136,.20) 48%, rgba(205,200,192,.24));
+      backdrop-filter: blur(22px) saturate(1.5);
+      -webkit-backdrop-filter: blur(22px) saturate(1.5);
+      border: 1px solid rgba(255,255,255,.5);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(255,255,255,.12), 0 20px 50px -24px rgba(40,30,20,.45);
+    }
+
+    /* 1. Room backdrop */
+    .room {
+      position: fixed;
+      inset: -3%;
+      z-index: 0;
+      background: var(--room) center/cover no-repeat;
+      filter: blur(2.5px) saturate(1.05);
+      transform: scale(1.08);
+      pointer-events: none;
+      will-change: transform;
+    }
+    .room::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(70% 60% at 50% 45%, rgba(255,252,246,.10), rgba(40,30,20,.16));
+    }
+
+    /* 2. Ghost word */
+    .ghost {
+      position: fixed;
+      left: 50%;
+      top: calc(50% - var(--MH) * .42);
+      z-index: 2;
+      transform: translate(-50%, 0);
+      font-weight: 900;
+      font-size: calc(var(--MH) * .42);
+      line-height: .8;
+      letter-spacing: -.04em;
+      color: rgba(255,255,255,.3);
+      -webkit-text-stroke: 1px rgba(255,255,255,.35);
+      text-shadow: 0 1px 0 rgba(255,255,255,.35);
+      white-space: nowrap;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .ghost span {
+      display: inline-block;
+      will-change: transform;
+    }
+
+    /* 4. Top tabs */
+    .tabs {
+      position: fixed;
+      top: 4.2vh;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 5px;
+      border-radius: 999px;
+    }
+    .tabs .pill {
+      position: absolute;
+      top: 5px;
+      left: 0;
+      height: 38px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.92);
+      box-shadow: 0 4px 14px -6px rgba(0,0,0,.3);
+      transition: transform .6s var(--ease), width .6s var(--ease);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .tabs button {
+      position: relative;
+      z-index: 1;
+      height: 38px;
+      padding: 0 22px;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 14px;
+      color: rgba(30,30,32,.72);
+      white-space: nowrap;
+      flex: 0 0 auto;
+      transition: color .3s var(--ease);
+    }
+    .tabs button.on {
+      color: #111;
+    }
+
+    /* 5. Left tool rail */
+    .rail {
+      position: fixed;
+      left: max(18px, 1.8vw);
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 999px;
+    }
+    .rail button {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: rgba(30,30,32,.8);
+      transition: background .3s var(--ease), color .3s var(--ease);
+    }
+    .rail button svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
+    .rail button.on {
+      background: rgba(255,255,255,.9);
+      color: #111;
+    }
+    .rail button:not(.on):hover {
+      background: rgba(255,255,255,.35);
+    }
+
+    /* 6. Stage and garment arc */
+    .stage {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      touch-action: pan-y;
+    }
+    .arc {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+    }
+    .card {
+      position: absolute;
+      width: var(--CW);
+      height: calc(var(--CW) * 1.42);
+      left: calc(var(--CW) * -.5);
+      top: calc(var(--CW) * -.71);
+      border-radius: 22px;
+      overflow: hidden;
+      will-change: transform, opacity, filter;
+    }
+    .card .g {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      top: 5%;
+      height: 66%;
+      background-image: var(--garm);
+      background-repeat: no-repeat;
+      background-size: 320% 212.5%;
+      filter: drop-shadow(0 14px 14px rgba(40,30,20,.22));
+      pointer-events: none;
+    }
+    .card .n {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      bottom: 17%;
+      text-align: center;
+      font-weight: 500;
+      font-size: calc(var(--CW) * .068);
+      color: #fff;
+      text-shadow: 0 1px 8px rgba(0,0,0,.18);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    .card .p {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      bottom: 7%;
+      text-align: center;
+      font-weight: 700;
+      font-size: calc(var(--CW) * .095);
+      color: #fff;
+      text-shadow: 0 1px 8px rgba(0,0,0,.18);
+      pointer-events: none;
+    }
+    .card .sheen {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.5) 50%, transparent 60%);
+      transform: translateX(-120%);
+      pointer-events: none;
+    }
+
+    /* 7. Model & try-on scan */
+    .model {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      height: var(--MH);
+      aspect-ratio: 524 / 1360;
+      z-index: 50;
+      pointer-events: none;
+    }
+    #mCur, #mNext {
+      position: absolute;
+      inset: 0;
+      background-image: var(--model);
+      background-repeat: no-repeat;
+      background-size: 513% 111.76%;
+      background-position-y: 100%;
+    }
+    #mCur {
+      opacity: 0;
+    }
+    #mNext {
+      clip-path: inset(0 0 100% 0);
+      will-change: clip-path, transform;
+    }
+    .model .grid {
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(0deg, transparent 0 5px, rgba(255,255,255,.22) 5px 6px);
+      mix-blend-mode: screen;
+      clip-path: inset(0 0 100% 0);
+      pointer-events: none;
+      will-change: clip-path;
+    }
+    .model .scan {
+      position: absolute;
+      left: -14%;
+      right: -14%;
+      top: 0%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #fff 18%, #fff 82%, transparent);
+      box-shadow: 0 0 18px 4px rgba(255,255,255,.75), 0 0 60px 10px rgba(190,225,255,.45);
+      opacity: 0;
+      transform: scaleX(.2);
+      pointer-events: none;
+      will-change: top, transform, opacity;
+    }
+    .model .scan::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(var(--MH) * .12);
+      background: linear-gradient(to top, rgba(220,238,255,.32), transparent);
+      pointer-events: none;
+    }
+
+    /* 8. Arrows */
+    .arr {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      z-index: 30;
+      display: grid;
+      place-items: center;
+      color: #222;
+      transition: transform .25s var(--ease), background .25s var(--ease);
+    }
+    .arr.prev {
+      left: calc(max(18px, 1.8vw) + 76px);
+    }
+    .arr.next {
+      right: max(18px, 1.8vw);
+    }
+    .arr svg {
+      width: 16px;
+      height: 16px;
+      display: block;
+    }
+    .arr:hover {
+      background: linear-gradient(155deg, rgba(255,255,255,.46), rgba(200,194,186,.30));
+    }
+    .arr:active {
+      transform: translateY(-50%) scale(.92);
+    }
+
+    /* 9. Buy card */
+    .buy {
+      position: fixed;
+      left: 50%;
+      bottom: 4.6vh;
+      transform: translateX(-50%);
+      z-index: 60;
+      width: min(640px, 100vw - 32px);
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      padding: 12px 22px 12px 12px;
+      border-radius: 24px;
+      color: #fff;
+      text-shadow: 0 1px 6px rgba(0,0,0,.18);
+    }
+    .thumb {
+      position: relative;
+      width: 64px;
+      height: 64px;
+      flex: 0 0 64px;
+      border-radius: 14px;
+      background: rgba(255,255,255,.3);
+      overflow: hidden;
+    }
+    .thumb-g {
+      position: absolute;
+      inset: 6px;
+      background-image: var(--garm);
+      background-repeat: no-repeat;
+      background-size: 320% 212.5%;
+      will-change: transform;
+    }
+    .info {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ln {
+      position: relative;
+      height: 1.15em;
+      line-height: 1.15;
+      overflow: hidden;
+    }
+    .ln span {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: block;
+    }
+    .bname {
+      font-weight: 600;
+      font-size: 16px;
+    }
+    .bprice {
+      font-weight: 500;
+      font-size: 14px;
+      opacity: .9;
+    }
+    .sizes {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+    .slabel, .clabel {
+      font-weight: 500;
+      font-size: 12px;
+      opacity: .85;
+    }
+    .chips {
+      display: flex;
+      gap: 6px;
+    }
+    .chips button {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(255,255,255,.22);
+      color: #fff;
+      font-weight: 600;
+      font-size: 11px;
+      display: grid;
+      place-items: center;
+      transition: background .25s var(--ease), color .25s var(--ease), transform .15s var(--ease);
+    }
+    .chips button.on {
+      background: #fff;
+      color: #111;
+      text-shadow: none;
+    }
+    .chips button:active {
+      transform: scale(.9);
+    }
+    .colors {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 0 0 auto;
+      min-width: 136px;
+    }
+    .dots {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      height: 30px;
+    }
+    .dots button {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      transition: box-shadow .25s var(--ease), transform .2s var(--ease);
+    }
+    .dots button.on {
+      box-shadow: 0 0 0 2px rgba(255,255,255,.95), 0 0 0 4px rgba(0,0,0,.12);
+    }
+    .dots button:active {
+      transform: scale(.88);
+    }
+
+    /* 10. Glass cursor */
+    .cur {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 58px;
+      height: 58px;
+      margin: -29px 0 0 -29px;
+      z-index: 100;
+      pointer-events: none;
+      will-change: transform;
+      opacity: 0;
+      transition: opacity .25s var(--ease);
+    }
+    .cur.vis {
+      opacity: 1;
+    }
+    .cur-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,.95);
+      background: rgba(255,255,255,.14);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 6px 20px -8px rgba(0,0,0,.35);
+      transition: transform .5s var(--ease), background .5s var(--ease), border-color .5s var(--ease);
+    }
+    .cur-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin: -3px 0 0 -3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform .4s var(--ease), opacity .4s var(--ease);
+    }
+    .cur-txt {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 10px;
+      letter-spacing: .12em;
+      white-space: nowrap;
+      opacity: 0;
+      transform: scale(.6);
+      transition: opacity .45s var(--ease), transform .45s var(--ease);
+    }
+    .cur-try {
+      color: #111;
+    }
+    .cur-drag {
+      color: #fff;
+    }
+    .cur[data-mode="try"] .cur-ring {
+      transform: scale(1.5);
+      background: rgba(255,255,255,.92);
+    }
+    .cur[data-mode="try"] .cur-dot {
+      opacity: 0;
+      transform: scale(0);
+    }
+    .cur[data-mode="try"] .cur-try {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .cur[data-mode="drag"] .cur-ring {
+      transform: scale(1.2);
+    }
+    .cur[data-mode="drag"] .cur-dot {
+      opacity: 0;
+      transform: scale(0);
+    }
+    .cur[data-mode="drag"] .cur-drag {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .cur[data-mode="btn"] .cur-ring {
+      transform: scale(.6);
+    }
+    .cur.down:not([data-mode="drag"]) .cur-ring {
+      transform: scale(1.05);
+    }
+
+    @media (pointer: coarse) {
+      .cur {
+        display: none;
+      }
+    }
+
+    /* 9. Phones (<=767px) */
+    @media (max-width: 767px) {
+      :root {
+        --MH: min(62vh, 128vw);
+      }
+      .tabs {
+        max-width: calc(100vw - 24px);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .tabs::-webkit-scrollbar {
+        display: none;
+      }
+      .tabs .pill {
+        height: 32px;
+      }
+      .tabs button {
+        height: 32px;
+        padding: 0 13px;
+        font-size: 12px;
+      }
+      .rail {
+        top: auto;
+        transform: none;
+        left: 10px;
+        bottom: calc(4.6vh + 150px);
+        padding: 6px;
+        gap: 6px;
+      }
+      .rail button {
+        width: 34px;
+        height: 34px;
+      }
+      .rail button svg {
+        width: 17px;
+        height: 17px;
+      }
+      .arr {
+        display: none;
+      }
+      .buy {
+        flex-wrap: wrap;
+        gap: 12px 16px;
+        padding: 12px 14px;
+      }
+      .thumb {
+        width: 54px;
+        height: 54px;
+        flex: 0 0 54px;
+      }
+      .info {
+        flex: 1 1 calc(100% - 76px);
+      }
+      .colors {
+        min-width: 120px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="room" id="room"></div>
+
+  <div class="ghost" id="ghost" aria-hidden="true">
+    <span>F</span><span>I</span><span>T</span>
+  </div>
+
+  <nav class="tabs glass" id="tabs" aria-label="Categories">
+    <div class="pill" id="pill"></div>
+    <button type="button" class="on">Tops</button>
+    <button type="button">Bottoms</button>
+    <button type="button">Outerwear</button>
+    <button type="button">Shoes</button>
+    <button type="button">Accessories</button>
+  </nav>
+
+  <aside class="rail glass" id="rail" aria-label="Tools">
+    <button type="button" class="on" aria-label="Try on">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M16.2 3.5c-.9 1.3-2.5 2.1-4.2 2.1s-3.3-.8-4.2-2.1L3.2 5.4 1.6 10.2l3.8 1.5.9-2.2V20.5h11.4V9.5l.9 2.2 3.8-1.5-1.6-4.8-4.6-1.9z"/>
+      </svg>
+    </button>
+    <button type="button" aria-label="Bag">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9" cy="20" r="1.3"/>
+        <circle cx="17" cy="20" r="1.3"/>
+        <path d="M3 4h2.6l2.1 10.6a1.4 1.4 0 0 0 1.4 1.1h8.2a1.4 1.4 0 0 0 1.4-1.1L20.4 7H6.2"/>
+      </svg>
+    </button>
+    <button type="button" aria-label="Schedule">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/>
+        <path d="M8 3v4M16 3v4M3.5 9.5h17"/>
+      </svg>
+    </button>
+    <button type="button" aria-label="Profile">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="8.2" r="3.6"/>
+        <path d="M5 19.5c1.5-3.2 4.2-4.8 7-4.8s5.5 1.6 7 4.8"/>
+      </svg>
+    </button>
+  </aside>
+
+  <main class="stage" id="stage">
+    <div class="arc" id="arc"></div>
+  </main>
+
+  <button type="button" class="arr prev glass" id="prevBtn" aria-label="Previous garment">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M15 18l-6-6 6-6"/>
+    </svg>
+  </button>
+  <button type="button" class="arr next glass" id="nextBtn" aria-label="Next garment">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 18l6-6-6-6"/>
+    </svg>
+  </button>
+
+  <div class="model" id="model" aria-hidden="true">
+    <div id="mCur"></div>
+    <div id="mNext"></div>
+    <div class="grid" id="mGrid"></div>
+    <div class="scan" id="mScan"></div>
+  </div>
+
+  <section class="buy glass" id="buy" aria-label="Selected garment">
+    <div class="thumb">
+      <div class="thumb-g" id="thumbG"></div>
+    </div>
+    <div class="info">
+      <div class="ln bname" id="bName"></div>
+      <div class="ln bprice" id="bPrice"></div>
+    </div>
+    <div class="sizes">
+      <div class="slabel">Size</div>
+      <div class="chips" id="chips">
+        <button type="button">S</button>
+        <button type="button" class="on">M</button>
+        <button type="button">L</button>
+        <button type="button">XL</button>
+      </div>
+    </div>
+    <div class="colors">
+      <div class="ln clabel" id="cLabel"></div>
+      <div class="dots" id="dots"></div>
+    </div>
+  </section>
+
+  <div class="cur" id="cur" aria-hidden="true">
+    <div class="cur-ring"></div>
+    <div class="cur-dot"></div>
+    <span class="cur-txt cur-try">TRY ON</span>
+    <span class="cur-txt cur-drag">DRAG</span>
+  </div>
+
+  <script>
+    (() => {
+      const ITEMS = [
+        {n:"Basic T-shirt", p:45,  g:[1.14,3.06],  m:.37,   c:[["White","#f4f2ee"],["Ash","#c9c7c2"],["Charcoal","#3b3c3f"],["Navy","#27324d"]]},
+        {n:"Basic Sweater", p:105, g:[49.7,1.39],  m:25.0,  c:[["White","#f6f4ef"],["Oat","#ddd3c2"],["Sage","#b9c2ae"],["Black","#1f1f21"]]},
+        {n:"Linen Shirt",   p:95,  g:[98.2,3.33],  m:49.86, c:[["White","#f7f6f1"],["Sand","#d9ccb4"],["Sky","#bcd0e2"],["Olive","#717556"]]},
+        {n:"Grey Hoodie",   p:110, g:[1.14,93.3],  m:74.77, c:[["Heather","#a9a9a8"],["Bone","#e6e1d6"],["Forest","#33463a"],["Black","#1f1f21"]]},
+        {n:"Ringer Tee",    p:55,  g:[49.7,95.3],  m:99.35, c:[["White / Black","#f4f2ee"],["Cream / Navy","#efe6d3"],["Grey / Red","#c9c7c2"],["White / Green","#e9efe8"]]},
+      ];
+
+      const EASE = "cubic-bezier(.2,.8,.2,1)";
+      const SCAN_EASE = "cubic-bezier(.65,0,.35,1)";
+      const mod = (n, m) => ((n % m) + m) % m;
+      const sign = (x) => (x > 0 ? 1 : x < 0 ? -1 : 0);
+
+      const reduceMQ = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let reduced = reduceMQ.matches;
+      reduceMQ.addEventListener("change", (e) => {
+        reduced = e.matches;
+        if (reduced) {
+          intro = 1;
+          pos = target;
+        }
+      });
+
+      const fineMQ = window.matchMedia("(pointer: fine)");
+
+      // Elements
+      const roomEl = document.getElementById("room");
+      const ghostEl = document.getElementById("ghost");
+      const ghostLetters = Array.from(ghostEl.querySelectorAll("span"));
+      const tabsEl = document.getElementById("tabs");
+      const pillEl = document.getElementById("pill");
+      const tabBtns = Array.from(tabsEl.querySelectorAll("button"));
+      const railBtns = Array.from(document.getElementById("rail").querySelectorAll("button"));
+      const stageEl = document.getElementById("stage");
+      const arcEl = document.getElementById("arc");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const mCur = document.getElementById("mCur");
+      const mNext = document.getElementById("mNext");
+      const mGrid = document.getElementById("mGrid");
+      const mScan = document.getElementById("mScan");
+      const thumbG = document.getElementById("thumbG");
+      const bName = document.getElementById("bName");
+      const bPrice = document.getElementById("bPrice");
+      const cLabel = document.getElementById("cLabel");
+      const dotsEl = document.getElementById("dots");
+      const chipBtns = Array.from(document.getElementById("chips").querySelectorAll("button"));
+      const curEl = document.getElementById("cur");
+
+      // Metrics
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let isPhone = W <= 767;
+      let XS = [];
+
+      function updateMetrics() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        isPhone = W <= 767;
+        const cw = W < 768 ? Math.min(0.30 * W, 170) : Math.min(0.148 * W, 0.33 * H);
+        document.documentElement.style.setProperty("--CW", cw + "px");
+        XS = isPhone
+          ? [0, 0.36 * W, 0.5 * W, 0.56 * W, 0.6 * W, 0.62 * W]
+          : [0, 0.215 * W, 0.345 * W, 0.432 * W, 0.49 * W, 0.52 * W];
+        positionPill(tabsEl.querySelector("button.on"), true);
+      }
+
+      function xAt(a) {
+        if (a >= 5) return XS[5];
+        const i = Math.floor(a);
+        const f = a - i;
+        return XS[i] + (XS[i + 1] - XS[i]) * f;
+      }
+
+      // Build 10 cards
+      const cards = [];
+      for (let i = 0; i < 10; i++) {
+        const item = ITEMS[i % 5];
+        const card = document.createElement("div");
+        card.className = "card glass";
+        card.dataset.idx = String(i);
+
+        const g = document.createElement("div");
+        g.className = "g";
+        g.style.backgroundPosition = `${item.g[0]}% ${item.g[1]}%`;
+
+        const n = document.createElement("div");
+        n.className = "n";
+        n.textContent = item.n;
+
+        const p = document.createElement("div");
+        p.className = "p";
+        p.textContent = `$${item.p}`;
+
+        const sheen = document.createElement("div");
+        sheen.className = "sheen";
+
+        card.append(g, n, p, sheen);
+        card.addEventListener("pointerenter", () => {
+          if (reduced || !fineMQ.matches) return;
+          sheen.getAnimations().forEach((anim) => anim.cancel());
+          sheen.animate(
+            [{ transform: "translateX(-120%)" }, { transform: "translateX(120%)" }],
+            { duration: 1000, easing: EASE }
+          );
+        });
+        arcEl.appendChild(card);
+        cards.push({ el: card, seed: i * 1.37 });
+      }
+
+      // Tabs pill
+      function positionPill(btn, instant) {
+        if (!btn) return;
+        if (instant) pillEl.style.transition = "none";
+        pillEl.style.width = btn.offsetWidth + "px";
+        pillEl.style.transform = `translateX(${btn.offsetLeft}px)`;
+        if (instant) {
+          pillEl.getBoundingClientRect();
+          pillEl.style.transition = "";
+        }
+      }
+
+      tabBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          tabBtns.forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+          positionPill(btn, false);
+          target += 5;
+        });
+      });
+
+      railBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          railBtns.forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+        });
+      });
+
+      chipBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chipBtns.forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+        });
+      });
+
+      // Rolling text helper
+      function rollText(container, text, instant) {
+        const current = container.lastElementChild;
+        if (current && current.textContent === text && container.childElementCount === 1) return;
+
+        if (instant || reduced || !current) {
+          container.innerHTML = "";
+          const sp = document.createElement("span");
+          sp.textContent = text;
+          container.appendChild(sp);
+          return;
+        }
+
+        const oldSpans = Array.from(container.children);
+        oldSpans.forEach((old) => {
+          old.getAnimations().forEach((a) => a.cancel());
+          const outAnim = old.animate(
+            [{ transform: "translateY(0)" }, { transform: "translateY(-110%)" }],
+            { duration: 620, easing: EASE, fill: "forwards" }
+          );
+          outAnim.onfinish = () => old.remove();
+        });
+
+        const next = document.createElement("span");
+        next.textContent = text;
+        container.appendChild(next);
+        next.animate(
+          [{ transform: "translateY(110%)" }, { transform: "translateY(0)" }],
+          { duration: 620, easing: EASE, fill: "forwards" }
+        );
+      }
+
+      // Buy card update
+      let buyIdx = -1;
+      function updateBuy(idx) {
+        const item = ITEMS[idx];
+        const firstLoad = buyIdx === -1;
+        buyIdx = idx;
+
+        rollText(bName, item.n, firstLoad);
+        rollText(bPrice, `$${item.p}`, firstLoad);
+        rollText(cLabel, `Color · ${item.c[0][0]}`, firstLoad);
+
+        thumbG.style.backgroundPosition = `${item.g[0]}% ${item.g[1]}%`;
+        if (!firstLoad && !reduced) {
+          thumbG.getAnimations().forEach((a) => a.cancel());
+          thumbG.animate(
+            [
+              { transform: "translateY(70%) scale(.8)" },
+              { transform: "translateY(0) scale(1)" }
+            ],
+            { duration: 650, easing: EASE }
+          );
+        }
+
+        dotsEl.innerHTML = "";
+        item.c.forEach(([cname, hex], ci) => {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.style.background = hex;
+          dot.setAttribute("aria-label", cname);
+          if (ci === 0) dot.classList.add("on");
+          dot.addEventListener("click", () => {
+            dotsEl.querySelectorAll("button").forEach((d) => d.classList.remove("on"));
+            dot.classList.add("on");
+            rollText(cLabel, `Color · ${cname}`, false);
+          });
+          dotsEl.appendChild(dot);
+        });
+      }
+
+      // Try-on scan
+      let shown = -1;
+      let scanAnims = [];
+
+      function runTryOn(idx) {
+        shown = idx;
+        const item = ITEMS[idx];
+        updateBuy(idx);
+
+        scanAnims.forEach((a) => a.cancel());
+        scanAnims = [];
+
+        if (reduced) {
+          mCur.style.backgroundPositionX = `${item.m}%`;
+          mCur.style.opacity = "1";
+          mNext.style.clipPath = "inset(0 0 100% 0)";
+          mGrid.style.clipPath = "inset(0 0 100% 0)";
+          mScan.style.opacity = "0";
+          return;
+        }
+
+        mNext.style.backgroundPositionX = `${item.m}%`;
+
+        const aClip = mNext.animate(
+          [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0% 0)" }],
+          { duration: 950, easing: SCAN_EASE, fill: "forwards" }
+        );
+        const aGrid = mGrid.animate(
+          [
+            { clipPath: "inset(0 0 100% 0)" },
+            { clipPath: "inset(0 0 0% 0)", offset: 0.5 },
+            { clipPath: "inset(100% 0 0 0)" }
+          ],
+          { duration: 1092, easing: SCAN_EASE, fill: "forwards" }
+        );
+        const aScan = mScan.animate(
+          [
+            { top: "0%", transform: "scaleX(.2)", opacity: 0 },
+            { top: "6%", transform: "scaleX(1)", opacity: 1, offset: 0.08 },
+            { top: "94%", transform: "scaleX(1)", opacity: 1, offset: 0.92 },
+            { top: "100%", transform: "scaleX(.2)", opacity: 0 }
+          ],
+          { duration: 950, easing: SCAN_EASE, fill: "forwards" }
+        );
+        const aSettle = mNext.animate(
+          [{ transform: "scale(1.012)" }, { transform: "scale(1)" }],
+          { duration: 1250, easing: "ease-out", fill: "forwards" }
+        );
+
+        scanAnims = [aClip, aGrid, aScan, aSettle];
+        aClip.onfinish = () => {
+          mCur.style.backgroundPositionX = `${item.m}%`;
+          mCur.style.opacity = "1";
+          scanAnims.forEach((a) => a.cancel());
+          scanAnims = [];
+        };
+      }
+
+      // Arc state & input
+      let pos = 0;
+      let target = 0;
+      let intro = reduced ? 1 : 0;
+
+      let dragging = false;
+      let dragMoved = false;
+      let startX = 0;
+      let startY = 0;
+      let p0 = 0;
+      let lastX = 0;
+      let lastT = 0;
+      let vel = 0;
+      let downCard = null;
+
+      // Pointer & cursor tracking
+      let ptrX = W * 0.5;
+      let ptrY = H * 0.5;
+      let sx = 0;
+      let sy = 0;
+      let curX = W * 0.5;
+      let curY = H * 0.5;
+      let curVisible = false;
+      let hoverEl = null;
+
+      function updateCursorMode() {
+        if (dragging) {
+          curEl.dataset.mode = "drag";
+          return;
+        }
+        if (hoverEl) {
+          if (hoverEl.closest("button")) {
+            curEl.dataset.mode = "btn";
+            return;
+          }
+          if (hoverEl.closest(".card")) {
+            curEl.dataset.mode = "try";
+            return;
+          }
+          if (hoverEl.closest(".stage")) {
+            curEl.dataset.mode = "drag";
+            return;
+          }
+        }
+        curEl.removeAttribute("data-mode");
+      }
+
+      window.addEventListener("pointermove", (e) => {
+        ptrX = e.clientX;
+        ptrY = e.clientY;
+        hoverEl = e.target;
+
+        if (fineMQ.matches && e.pointerType !== "touch") {
+          if (!curVisible) {
+            curX = ptrX;
+            curY = ptrY;
+            curVisible = true;
+            curEl.classList.add("vis");
+          }
+          updateCursorMode();
+        }
+
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.hypot(dx, dy) > 6) {
+          dragMoved = true;
+        }
+        pos = p0 - dx / XS[1];
+
+        const now = performance.now();
+        const dt = now - lastT;
+        if (dt > 0) {
+          const instVel = (e.clientX - lastX) / dt;
+          vel = vel * 0.5 + instVel * 0.5;
+          lastX = e.clientX;
+          lastT = now;
+        }
+      });
+
+      window.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        ptrX = e.clientX;
+        ptrY = e.clientY;
+        hoverEl = e.target;
+        curEl.classList.add("down");
+        updateCursorMode();
+      });
+
+      stageEl.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        dragging = true;
+        dragMoved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        p0 = pos;
+        lastX = e.clientX;
+        lastT = performance.now();
+        vel = 0;
+        downCard = e.target.closest(".card");
+        updateCursorMode();
+      });
+
+      function endPointer(e) {
+        curEl.classList.remove("down");
+        if (dragging) {
+          dragging = false;
+          if (!dragMoved && downCard) {
+            const idx = Number(downCard.dataset.idx);
+            const u = mod(idx - pos + 5, 10) - 5;
+            target = Math.round(pos + u);
+          } else {
+            const stale = performance.now() - lastT > 80;
+            const flick = stale ? 0 : vel;
+            target = Math.round(pos - flick * 3.2);
+          }
+          downCard = null;
+        }
+        if (e && e.target) hoverEl = e.target;
+        updateCursorMode();
+      }
+
+      window.addEventListener("pointerup", endPointer);
+      window.addEventListener("pointercancel", endPointer);
+
+      document.addEventListener("pointerleave", () => {
+        curVisible = false;
+        curEl.classList.remove("vis");
+      });
+
+      // Wheel
+      let wheelAcc = 0;
+      let lastWheel = 0;
+      window.addEventListener(
+        "wheel",
+        (e) => {
+          const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          wheelAcc += d;
+          const now = performance.now();
+          if (Math.abs(wheelAcc) >= 60) {
+            if (now - lastWheel >= 260) {
+              target += sign(wheelAcc);
+              lastWheel = now;
+              wheelAcc = 0;
+            } else {
+              wheelAcc = sign(wheelAcc) * 60;
+            }
+          }
+        },
+        { passive: true }
+      );
+
+      // Keys & arrows
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") target -= 1;
+        else if (e.key === "ArrowRight") target += 1;
+      });
+      prevBtn.addEventListener("click", () => { target -= 1; });
+      nextBtn.addEventListener("click", () => { target += 1; });
+
+      window.addEventListener("resize", updateMetrics);
+      updateMetrics();
+
+      // Animation loop
+      function frame(now) {
+        const t = now * 0.001;
+
+        if (reduced) {
+          intro = 1;
+        } else if (intro < 1) {
+          intro = Math.min(1, intro + 0.012);
+        }
+        const ie = 1 - Math.pow(1 - intro, 3);
+
+        if (!dragging) {
+          if (reduced) {
+            pos = target;
+          } else {
+            pos += (target - pos) * 0.11;
+          }
+        }
+
+        // Smooth pointer tilt & cursor
+        const tx = W > 0 ? ptrX / W - 0.5 : 0;
+        const ty = H > 0 ? ptrY / H - 0.5 : 0;
+        sx += (tx - sx) * 0.06;
+        sy += (ty - sy) * 0.06;
+
+        curX += (ptrX - curX) * 0.22;
+        curY += (ptrY - curY) * 0.22;
+        if (curVisible) {
+          curEl.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0)`;
+        }
+
+        // Parallax
+        roomEl.style.transform = `translate3d(${(-sx * 22).toFixed(2)}px, ${(-sy * 14).toFixed(2)}px, 0) scale(${(1.08 - 0.03 * ie).toFixed(4)})`;
+        ghostEl.style.transform = `translate(calc(-50% - ${(sx * 40).toFixed(2)}px), ${(-sy * 16).toFixed(2)}px)`;
+        for (let li = 0; li < ghostLetters.length; li++) {
+          ghostLetters[li].style.transform = `translateY(${((1 - ie) * (60 + 30 * li)).toFixed(2)}px)`;
+        }
+
+        // Arc cards
+        for (let i = 0; i < 10; i++) {
+          const { el, seed } = cards[i];
+          const u = mod(i - pos + 5, 10) - 5;
+          const a = Math.abs(u);
+          const sg = sign(u);
+
+          const x = sg * xAt(a) * ie;
+          let s, z, op, ry, blur;
+
+          if (a < 1) {
+            s = 0.55 + 0.45 * a;
+            z = -260 * (1 - a);
+            op = a;
+            ry = -sg * 16 * a;
+            blur = 0;
+          } else {
+            s = 1 / (1 + 0.3 * Math.pow(a - 1, 1.15));
+            z = -110 * (a - 1);
+            op = 1;
+            ry = -sg * (16 + 9 * Math.min(2, a - 1));
+            blur = Math.max(0, a - 1.6) * 2.4;
+          }
+
+          if (a > 3.4) {
+            op = Math.max(0, 1 - (a - 3.4) / 0.8);
+          }
+
+          op *= ie;
+          if (op < 0.01) {
+            el.style.visibility = "hidden";
+            continue;
+          }
+
+          const bob = reduced ? 0 : Math.sin(t * 1.1 + seed) * H * 0.006 * Math.min(1, a);
+          const y = bob - (1 - s) * H * 0.04;
+          ry += sx * 10;
+          const rx = -sy * 6;
+
+          el.style.visibility = "visible";
+          el.style.opacity = op.toFixed(3);
+          el.style.zIndex = a < 1 ? "1" : String(Math.round(100 - 10 * a));
+          el.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) perspective(1300px) translateZ(${z.toFixed(2)}px) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg) scale(${(s * (0.6 + 0.4 * ie)).toFixed(4)})`;
+          el.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "";
+        }
+
+        // Settle check
+        if (!dragging && Math.abs(target - pos) < 0.02) {
+          const itemIdx = mod(Math.round(target), 5);
+          if (itemIdx !== shown) {
+            runTryOn(itemIdx);
+          }
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
